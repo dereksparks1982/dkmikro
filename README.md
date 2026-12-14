@@ -1,9 +1,9 @@
-# DK MIKRO 0.3.0 | Gold Cartridge
+# DK MIKRO 0.4.0 | Gold Cartridge
 
-DK Softworks. A separate Linux x86-64 media player inspired by the green and gold of the original Legend of Zelda. The executable ceiling is 128 KiB (131,072 bytes). All application source is GNU assembler (Intel syntax); no C source or C compiler is used. The reference executable is 22,768 bytes.
+DK Softworks. A separate Linux x86-64 media player inspired by the green and gold of the original Legend of Zelda. The executable ceiling is 128 KiB (131,072 bytes). All application source is GNU assembler (Intel syntax); no C source or C compiler is used. The reference executable is 22,800 bytes.
 
 ## Run
-Double-click DK-MIKRO or run `./DK-MIKRO [media-file]`. OPEN brings up the native file picker. The existing window title is DK MIKRO only. The console-style gold casing, recessed black screen, green accents, two compact control rows, elapsed/total clocks and green power indicator restore the approved design. Controls: first/last position, five-second seeking, play/pause, stop, seek slider, volume, mute, fullscreen and loop. A 540 ms mechanical cartridge-insertion sound is generated once at launch in assembly, with no audio asset. It is not played when selecting media.
+Double-click DK-MIKRO or run `./DK-MIKRO [media-file]`. OPEN brings up the native file picker. The existing window title is DK MIKRO only. The console-style gold casing, recessed black screen, green accents, two compact control rows, elapsed/total clocks restore the approved design. The lower row places volume/mute on the left and repeat, fullscreen and OPEN on the right. Slider handles are inset; the speaker and repeat symbols are drawn from assembly bitmap masks. The decorative power indicator is removed. Controls: first/last position, five-second seeking, play/pause, stop, seek slider, volume, mute, fullscreen and loop. A 540 ms mechanical cartridge-insertion sound is generated once at launch in assembly, with no audio asset. It is not played when selecting media.
 
 ## Important scope of the size challenge
 This is a **host-codec prototype**, not a self-contained cartridge. It uses GTK3, Cairo, GLib, libc, GStreamer and installed GStreamer codec plugins. Their sizes do not count toward the executable ceiling and they are not bundled. The strict self-contained codec challenge remains open. No C application source remains on main; dependencies themselves may be implemented in C. No external player process is launched.

@@ -1,5 +1,5 @@
 .intel_syntax noprefix
-# DK MIKRO 0.3.0. All application logic is x86-64 assembly.
+# DK MIKRO 0.4.0. All application logic is x86-64 assembly.
 # System V AMD64 ABI; host GTK3/GStreamer/Cairo provide OS services and codecs.
 .macro ptr reg, sym
  lea \reg, [rip+\sym]
@@ -62,8 +62,9 @@ str stoplbl, "■"
 str backlbl, "◀◀"
 str nextlbl, "▶▶"
 str fulllbl, "⛶"
-str mutelbl, "◖))"
-str looplbl, "↻"
+str emptylbl, ""
+str mutetip, "Mute / unmute"
+str looptip, "Repeat / loop"
 str dest, "destroy"
 str clicked, "clicked"
 str drawsig, "draw"
@@ -95,20 +96,26 @@ str transportname, "transport"
 str playname, "playkey"
 str bezelname, "bezel"
 str clockname, "clock"
-str powername, "power"
-str powerlabel, "●"
 str initialtime, "00:00"
 str timeformat, "%02ld:%02ld"
 str noinit, "DK MIKRO: GTK display or GStreamer unavailable"
 str firstframe, "DK MIKRO: decoded video frame"
 str testdone, "DK MIKRO: reached end of media"
-str css, "window {background:#17251a;color:#e7ce83;} button {background-image:none;background-color:#334d2a;color:#f4dc91;border:1px solid #b59b4e;border-radius:0;padding:5px;} button:hover {background-color:#526f36;} #cartridge {background:#b9ad83;padding:10px;} #cartridge button {background:#26362a;color:#f3e4ab;border:1px solid #455640;min-height:20px;min-width:26px;font-family:monospace;font-size:15px;padding:3px;} #cartridge button:hover {background:#4d6938;} #cartridge #playkey {background:#51743b;border:1px solid #34482b;} #cartridge label {font-family:monospace;color:#253327;font-size:11px;} #cartridge button label {color:#f3e4ab;font-size:15px;font-weight:bold;} #cartridge #clock label {color:#283126;} #cartridge #power {color:#477735;font-size:13px;} #bezel {border:5px solid #343c31;background:#111111;} #cartridge scale {padding:0;min-height:10px;} #cartridge scale trough {background:#716f58;border-radius:0;min-height:4px;} #cartridge scale highlight {background:#50703a;} #cartridge scale slider {background:#52743c;border:1px solid #34482b;border-radius:0;min-width:9px;min-height:9px;}"
+str css, "window {background:#17251a;color:#e7ce83;} button {background-image:none;background-color:#334d2a;color:#f4dc91;border:1px solid #b59b4e;border-radius:0;padding:5px;} button:hover {background-color:#526f36;} #cartridge {background:#b9ad83;padding:10px;} #cartridge button {background:#26362a;color:#f3e4ab;border:1px solid #455640;min-height:20px;min-width:26px;font-family:monospace;font-size:15px;padding:3px;} #cartridge button:hover {background:#4d6938;} #cartridge #playkey {background:#51743b;border:1px solid #34482b;} #cartridge label {font-family:monospace;color:#253327;font-size:11px;} #cartridge button label {color:#f3e4ab;font-size:15px;font-weight:bold;} #cartridge #clock label {color:#283126;} #bezel {border:5px solid #343c31;background:#111111;} #cartridge scale {padding:0;min-height:10px;} #cartridge scale trough {background:#716f58;border-radius:0;min-height:4px;} #cartridge scale highlight {background:#50703a;} #cartridge scale slider {background:#52743c;border:1px solid #34482b;border-radius:0;min-width:9px;min-height:9px;}"
+
+.align 2
+speaker_bits: .word 0x40,0x60,0x870,0x1078,0x225f,0x245f,0x245f,0x225f,0x1078,0x870,0x60,0x40
+muted_bits: .word 0x40,0x60,0x70,0x2278,0x145f,0x85f,0x85f,0x145f,0x2278,0x70,0x60,0x40
+repeat_bits: .word 0x400,0x800,0x1ff8,0x804,0x404,0x4,0x2000,0x2020,0x2010,0x1ff8,0x10,0x20
 .align 8
 zero: .double 0.0
 one: .double 1.0
 hundred: .double 100.0
 step: .double 0.1
 billion: .double 1000000000.0
+icon_r: .double 0.95
+icon_g: .double 0.89
+icon_b: .double 0.67
 gold_r: .double 0.85
 gold_g: .double 0.72
 gold_b: .double 0.35
@@ -144,6 +151,7 @@ sound_test: .skip 4
 clockbuf: .skip 32
 soundpcm: .skip 17280
 seek: .skip 8
+volume_icon: .skip 8
 volume: .skip 8
 player: .skip 8
 sink: .skip 8
@@ -308,6 +316,8 @@ main:
  xor ecx,ecx
  xor r8d,r8d
  call gtk_box_pack_start
+ mov rdi,[rip+seek]
+ call inset_scale
  connect seek,changed,seek_cb
  xor edi,edi
  xor esi,esi
@@ -373,20 +383,12 @@ main:
  xor ecx,ecx
  xor r8d,r8d
  call gtk_box_pack_start
- button openlbl,open_cb
- button looplbl,loop_cb
- button fulllbl,full_cb
- # Right-align volume controls without filling the row with text/buttons.
- xor edi,edi
- xor esi,esi
- call gtk_box_new
- mov rsi,rax
- mov rdi,[rip+bar]
- mov edx,1
- mov ecx,1
- xor r8d,r8d
- call gtk_box_pack_start
- button mutelbl,mute_cb
+ button emptylbl,mute_cb
+ mov rdi,rbx
+ ptr rsi,speaker_bits
+ ptr rdx,mutetip
+ call make_icon
+ mov [rip+volume_icon],rax
  xor edi,edi
  movsd xmm0,[rip+zero]
  movsd xmm1,[rip+one]
@@ -400,9 +402,11 @@ main:
  xor esi,esi
  call gtk_scale_set_draw_value
  mov rdi,[rip+volume]
- mov esi,100
+ mov esi,86
  mov edx,-1
  call gtk_widget_set_size_request
+ mov rdi,[rip+volume]
+ call inset_scale
  mov rdi,[rip+bar]
  mov rsi,[rip+volume]
  xor edx,edx
@@ -410,21 +414,23 @@ main:
  xor r8d,r8d
  call gtk_box_pack_start
  connect volume,changed,volume_cb
- ptr rdi,powerlabel
- call gtk_label_new
- mov rbx,rax
- mov rdi,rax
- ptr rsi,powername
- call gtk_widget_set_name
- mov rdi,rbx
- mov esi,1
- call gtk_widget_set_halign
- mov rdi,[rip+root]
- mov rsi,rbx
- xor edx,edx
- xor ecx,ecx
+ # Flexible spacer keeps volume left and the remaining controls right.
+ xor edi,edi
+ xor esi,esi
+ call gtk_box_new
+ mov rsi,rax
+ mov rdi,[rip+bar]
+ mov edx,1
+ mov ecx,1
  xor r8d,r8d
  call gtk_box_pack_start
+ button emptylbl,loop_cb
+ mov rdi,rbx
+ ptr rsi,repeat_bits
+ ptr rdx,looptip
+ call make_icon
+ button fulllbl,full_cb
+ button openlbl,open_cb
  ptr rdi,ready
  call gtk_label_new
  mov [rip+status],rax
@@ -688,8 +694,8 @@ loop_cb: pro
  jmp gtk_widget_set_opacity
 mute_cb: pro
  xor dword ptr [rip+muted],1
- mov esi,[rip+muted]
- call gtk_widget_set_opacity_dummy
+ mov rdi,[rip+volume_icon]
+ call gtk_widget_queue_draw
  mov rdi,[rip+volume]
  call volume_cb
  ret0
@@ -1198,4 +1204,122 @@ sound_cleanup: pro
  call gst_object_unref
  mov qword ptr [rip+sound_bus],0
 .cleanout: ret0
+# Give slider handles a physical inset from the aligned control edges.
+inset_scale: pro
+ push rbx
+ sub rsp,8
+ mov rbx,rdi
+ mov esi,9
+ call gtk_widget_set_margin_start
+ mov rdi,rbx
+ mov esi,9
+ call gtk_widget_set_margin_end
+ add rsp,8
+ pop rbx
+ leave
+ ret
+# rdi=button, rsi=12-row icon bitmap, rdx=tooltip. Return drawing area.
+make_icon: pro
+ push rbx
+ push r12
+ push r13
+ push r14
+ mov rbx,rdi
+ mov r12,rsi
+ mov r13,rdx
+ call gtk_drawing_area_new
+ mov r14,rax
+ mov rdi,rax
+ mov esi,20
+ mov edx,16
+ call gtk_widget_set_size_request
+ mov rdi,r14
+ ptr rsi,drawsig
+ ptr rdx,draw_icon
+ mov rcx,r12
+ xor r8d,r8d
+ xor r9d,r9d
+ call g_signal_connect_data
+ mov rdi,rbx
+ mov rsi,r14
+ call gtk_button_set_image
+ mov rdi,rbx
+ mov esi,1
+ call gtk_button_set_always_show_image
+ mov rdi,rbx
+ mov rsi,r13
+ call gtk_widget_set_tooltip_text
+ mov rax,r14
+ pop r14
+ pop r13
+ pop r12
+ pop rbx
+ leave
+ ret
+# Draw a small pixel icon using Cairo; no font glyphs or external assets.
+draw_icon: pro
+ push rbx
+ push r12
+ push r13
+ push r14
+ push r15
+ sub rsp,24
+ mov r12,rdi
+ mov r13,rsi
+ mov r14,rdx
+ ptr rax,speaker_bits
+ cmp r14,rax
+ jne .icon_color
+ cmp dword ptr [rip+muted],0
+ je .icon_color
+ ptr r14,muted_bits
+.icon_color:
+ mov rdi,r13
+ movsd xmm0,[rip+icon_r]
+ movsd xmm1,[rip+icon_g]
+ movsd xmm2,[rip+icon_b]
+ call cairo_set_source_rgb
+ mov rdi,r12
+ call gtk_widget_get_allocated_width
+ sub eax,16
+ sar eax,1
+ mov [rsp],eax
+ mov rdi,r12
+ call gtk_widget_get_allocated_height
+ sub eax,12
+ sar eax,1
+ mov [rsp+4],eax
+ xor r15d,r15d
+.icon_row:
+ xor ebx,ebx
+.icon_col:
+ movzx eax,word ptr [r14+r15*2]
+ bt eax,ebx
+ jnc .icon_next
+ mov eax,ebx
+ add eax,[rsp]
+ cvtsi2sd xmm0,eax
+ mov eax,r15d
+ add eax,[rsp+4]
+ cvtsi2sd xmm1,eax
+ movsd xmm2,[rip+one]
+ movapd xmm3,xmm2
+ mov rdi,r13
+ call cairo_rectangle
+.icon_next:
+ inc ebx
+ cmp ebx,16
+ jb .icon_col
+ inc r15d
+ cmp r15d,12
+ jb .icon_row
+ mov rdi,r13
+ call cairo_fill
+ add rsp,24
+ pop r15
+ pop r14
+ pop r13
+ pop r12
+ pop rbx
+ ret0
 .section .note.GNU-stack,"",@progbits
