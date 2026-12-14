@@ -1,28 +1,22 @@
-# DK MIKRO 0.1.0
+# DK MIKRO 0.2.0 | Gold Cartridge
 
-**Maximum capability. Minimum bytes.** A DK Softworks project, independent of DK Media Window.
-
-Cartridge '85 is a Linux x86-64 media player inspired by the grey, charcoal and red of the original NES. The first target is a 32 KiB (32,768-byte) executable. The reference build is 31,456 bytes (1,312 bytes spare).
+DK Softworks. A separate Linux x86-64 media player inspired by the green and gold of the original Legend of Zelda. The executable ceiling is 128 KiB (131,072 bytes). All application source is GNU assembler (Intel syntax); no C source or C compiler is used. The reference executable is 22,616 bytes.
 
 ## Run
+Double-click DK-MIKRO or run `./DK-MIKRO [media-file]`. OPEN brings up the native file picker. Controls: play/pause, stop, five-second seeking, seek slider, volume, mute, fullscreen and loop.
 
-Double-click the executable `DK-MIKRO` in a file manager, or run `./DK-MIKRO [file]`. Use OPEN to choose a file. No installer or network access is required. The executable uses the host's X11/XWayland and C runtime; audio uses the system ALSA library. These host libraries are not included in the 32 KiB budget.
+## Important scope of the size challenge
+This is a **host-codec prototype**, not a self-contained cartridge. It uses GTK3, Cairo, GLib, libc, GStreamer and installed GStreamer codec plugins. Their sizes do not count toward the executable ceiling and they are not bundled. The strict self-contained codec challenge remains open. No C application source remains on main; dependencies themselves may be implemented in C. No external player process is launched.
 
-## Formats in 0.1.0
-
-- Video: YUV4MPEG2 (Y4M), progressive 8-bit 4:2:0 or monochrome; silent video only.
-- Audio: RIFF/WAVE, 8- or 16-bit PCM, mono or stereo.
-- Images: P6 PPM, QOI, uncompressed 24/32-bit BMP. Image alpha is ignored.
-- No MP4, MKV, MP3, MPEG-1 or other compressed video/audio formats yet.
-
-## Controls
-
-OPEN or O: file browser; arrows and Enter select; `/` enters a path; Esc closes the browser. Space: play/pause; Left/Right: seek five seconds; Up/Down: volume; M: mute; L: loop; F: fullscreen; Esc: exit fullscreen; S: stop; Home/End: first/last position. Mouse controls and clickable seek/volume bars are provided.
+Tested via Xvfb with H.264/AAC MP4 and MKV, VP9/Opus WebM and MP3; audio is decoded to a fake sink in tests, not verified on physical speakers. Other media support depends on installed plugins. Image formats from the previous native prototype are not guaranteed. The GTK window uses green, charcoal and gold instead of red. Controls and rendering still need real desktop testing. Video rendering currently assumes packed BGRx frames and can need improvement for unusual padded layouts.
 
 ## Build
+On Debian/Ubuntu x86-64, install prerequisites if absent: `binutils libc6-dev libgtk-3-0t64 libcairo2 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-pulseaudio`. Older Ubuntu releases may use libgtk-3-0 instead. `sh build.sh` uses as, ld and strip and fails above 131072 bytes. Runtime requires the shared libraries and codec plugins. No installation of DK MIKRO itself is needed.
 
-Requires a C compiler and X11 development headers. On Ubuntu these are provided by `build-essential` and `libx11-dev`. Run `sh build.sh`; the build fails if the executable exceeds 32,768 bytes. Binary size varies with compiler and linker. Audio needs `libasound.so.2` at runtime. There are no bundled third-party codecs or media engines.
+`./DK-MIKRO --test path/to/media` plays with an audio fake sink and exits at EOS (nonzero on media error). Use `timeout 15s xvfb-run -a ./DK-MIKRO --test sample.mp4` for a short test clip in headless Linux.
 
 ## Roadmap
-
-Keep the exact executable byte count as a hard gate. Next: improve UI and playback testing, benchmark compressed audio/video decoders, and prioritize formats that can fit without using external codec libraries. No increase in budget without explicit approval. No Windows or macOS binaries in this first version.
+1. Validate real audio and controls on Ubuntu Wayland/XWayland.
+2. Replace GTK and Cairo with leaner native interfaces, benchmark each change.
+3. Investigate original assembly decoders and demuxers; account for all dependencies in a separate strict size ledger. Do not present host codec playback as self-contained.
+4. Keep the 128 KiB executable gate. No C application code.
