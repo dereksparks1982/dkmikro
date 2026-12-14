@@ -1,5 +1,5 @@
 .intel_syntax noprefix
-# DK MIKRO 0.2.0. All application logic is x86-64 assembly.
+# DK MIKRO 0.3.0. All application logic is x86-64 assembly.
 # System V AMD64 ABI; host GTK3/GStreamer/Cairo provide OS services and codecs.
 .macro ptr reg, sym
  lea \reg, [rip+\sym]
@@ -16,7 +16,7 @@
  xor r9d, r9d
  call g_signal_connect_data
 .endm
-.macro button name, fn
+.macro button name, fn, wide=0
  ptr rdi, \name
  call gtk_button_new_with_label
  mov rbx, rax
@@ -29,8 +29,8 @@
  call g_signal_connect_data
  mov rdi, [rip+bar]
  mov rsi, rbx
- xor edx, edx
- xor ecx, ecx
+ mov edx, \wide
+ mov ecx, \wide
  xor r8d, r8d
  call gtk_box_pack_start
 .endm
@@ -44,25 +44,26 @@
  ret
 .endm
 .section .rodata
-str title, "DK MIKRO | HYRULE 128K"
-str heading, "DK MIKRO     /     HYRULE 128K"
-str idle_title, "DK MIKRO"
-str idle_sub, "GOLD CARTRIDGE / 128K"
+str title, "DK MIKRO"
+str idle_title, "INSERT MEDIA"
 str idle_font, "monospace"
-str ready, "INSERT MEDIA  |  MP4 / MKV / WEBM / MP3"
-str playing, "PLAYING"
-str paused, "PAUSED"
-str stopped, "STOPPED"
-str ended, "END OF MEDIA"
+str ready, ""
+str playing, ""
+str paused, ""
+str stopped, ""
+str ended, ""
 str error, "PLAYBACK ERROR - check system codecs or file"
 str openlbl, "OPEN"
-str playlbl, "PLAY / PAUSE"
-str stoplbl, "STOP"
-str backlbl, "<< 5s"
-str nextlbl, "5s >>"
-str fulllbl, "FULLSCREEN"
-str mutelbl, "MUTE"
-str looplbl, "LOOP"
+str playlbl, "▶"
+str pauselbl, "Ⅱ"
+str firstlbl, "|◀"
+str lastlbl, "▶|"
+str stoplbl, "■"
+str backlbl, "◀◀"
+str nextlbl, "▶▶"
+str fulllbl, "⛶"
+str mutelbl, "◖))"
+str looplbl, "↻"
 str dest, "destroy"
 str clicked, "clicked"
 str drawsig, "draw"
@@ -83,10 +84,25 @@ str cancel, "Cancel"
 str choose, "Open media"
 str accept, "Open"
 str testflag, "--test"
+str soundflag, "--startup-test"
+str soundpipe, "appsrc name=cart format=time caps=audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! audioconvert ! audioresample ! autoaudiosink"
+str soundtestpipe, "appsrc name=cart format=time caps=audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! fakesink sync=true"
+str cartname, "cart"
+str soundok, "DK MIKRO: cartridge sound reached EOS"
+str soundbad, "DK MIKRO: cartridge sound unavailable"
+str casingname, "cartridge"
+str transportname, "transport"
+str playname, "playkey"
+str bezelname, "bezel"
+str clockname, "clock"
+str powername, "power"
+str powerlabel, "●"
+str initialtime, "00:00"
+str timeformat, "%02ld:%02ld"
 str noinit, "DK MIKRO: GTK display or GStreamer unavailable"
 str firstframe, "DK MIKRO: decoded video frame"
 str testdone, "DK MIKRO: reached end of media"
-str css, "window {background:#17251a;color:#e7ce83;} box {background:#17251a;} button {background-image:none;background-color:#334d2a;color:#f4dc91;border:1px solid #b59b4e;border-radius:0;padding:7px;} button:hover {background-color:#526f36;} label {color:#e7ce83;font-family:monospace;font-weight:bold;} scale trough {background:#27382a;border-radius:0;} scale highlight {background:#91a64b;} scale slider {background:#d9b758;border-radius:0;}"
+str css, "window {background:#17251a;color:#e7ce83;} button {background-image:none;background-color:#334d2a;color:#f4dc91;border:1px solid #b59b4e;border-radius:0;padding:5px;} button:hover {background-color:#526f36;} #cartridge {background:#b9ad83;padding:10px;} #cartridge button {background:#26362a;color:#f3e4ab;border:1px solid #455640;min-height:20px;min-width:26px;font-family:monospace;font-size:15px;padding:3px;} #cartridge button:hover {background:#4d6938;} #cartridge #playkey {background:#51743b;border:1px solid #34482b;} #cartridge label {font-family:monospace;color:#253327;font-size:11px;} #cartridge button label {color:#f3e4ab;font-size:15px;font-weight:bold;} #cartridge #clock label {color:#283126;} #cartridge #power {color:#477735;font-size:13px;} #bezel {border:5px solid #343c31;background:#111111;} #cartridge scale {padding:0;min-height:10px;} #cartridge scale trough {background:#716f58;border-radius:0;min-height:4px;} #cartridge scale highlight {background:#50703a;} #cartridge scale slider {background:#52743c;border:1px solid #34482b;border-radius:0;min-width:9px;min-height:9px;}"
 .align 8
 zero: .double 0.0
 one: .double 1.0
@@ -101,6 +117,15 @@ font_small: .double 14.0
 idle_x: .double 24.0
 idle_y: .double 70.0
 idle_y2: .double 100.0
+half: .double 0.5
+idle_fontsize: .double 16.0
+line_half: .double 72.0
+line_width: .double 144.0
+line_height: .double 3.0
+line_offset: .double 26.0
+accent_r: .double 0.30
+accent_g: .double 0.46
+accent_b: .double 0.22
 .section .bss
 .align 8
 win: .skip 8
@@ -108,6 +133,16 @@ bar: .skip 8
 root: .skip 8
 canvas: .skip 8
 status: .skip 8
+play_button: .skip 8
+elapsed: .skip 8
+total: .skip 8
+clockrow: .skip 8
+sound_pipeline: .skip 8
+sound_bus: .skip 8
+sound_test: .skip 4
+.align 8
+clockbuf: .skip 32
+soundpcm: .skip 17280
 seek: .skip 8
 volume: .skip 8
 player: .skip 8
@@ -139,6 +174,14 @@ main:
  cmp edi,2
  jl .init
  mov rbx,[rsi+8]
+ mov rdi,rbx
+ ptr rsi,soundflag
+ call strcmp
+ test eax,eax
+ jne .checktest
+ mov dword ptr [rip+sound_test],1
+ jmp .init
+.checktest:
  mov rdi,rbx
  ptr rsi,testflag
  call strcmp
@@ -227,24 +270,28 @@ main:
  mov rsi,rax
  call gtk_container_add
  mov rdi,[rip+root]
- mov esi,12
+ xor esi,esi
  call gtk_container_set_border_width
- ptr rdi,heading
- call gtk_label_new
- mov rsi,rax
  mov rdi,[rip+root]
- xor edx,edx
- xor ecx,ecx
- xor r8d,r8d
- call gtk_box_pack_start
- call gtk_drawing_area_new
- mov [rip+canvas],rax
+ ptr rsi,casingname
+ call gtk_widget_set_name
+ xor edi,edi
+ call gtk_frame_new
+ mov rbx,rax
+ mov rdi,rax
+ ptr rsi,bezelname
+ call gtk_widget_set_name
  mov rdi,[rip+root]
- mov rsi,rax
+ mov rsi,rbx
  mov edx,1
  mov ecx,1
  xor r8d,r8d
  call gtk_box_pack_start
+ call gtk_drawing_area_new
+ mov [rip+canvas],rax
+ mov rdi,rbx
+ mov rsi,rax
+ call gtk_container_add
  connect canvas,drawsig,draw
  xor edi,edi
  movsd xmm0,[rip+zero]
@@ -263,7 +310,61 @@ main:
  call gtk_box_pack_start
  connect seek,changed,seek_cb
  xor edi,edi
- mov esi,5
+ xor esi,esi
+ call gtk_box_new
+ mov [rip+clockrow],rax
+ mov rdi,rax
+ ptr rsi,clockname
+ call gtk_widget_set_name
+ mov rdi,[rip+root]
+ mov rsi,[rip+clockrow]
+ xor edx,edx
+ xor ecx,ecx
+ xor r8d,r8d
+ call gtk_box_pack_start
+ ptr rdi,initialtime
+ call gtk_label_new
+ mov [rip+elapsed],rax
+ mov rsi,rax
+ mov rdi,[rip+clockrow]
+ xor edx,edx
+ xor ecx,ecx
+ xor r8d,r8d
+ call gtk_box_pack_start
+ ptr rdi,initialtime
+ call gtk_label_new
+ mov [rip+total],rax
+ mov rsi,rax
+ mov rdi,[rip+clockrow]
+ xor edx,edx
+ xor ecx,ecx
+ xor r8d,r8d
+ call gtk_box_pack_end
+ xor edi,edi
+ mov esi,4
+ call gtk_box_new
+ mov [rip+bar],rax
+ mov rdi,rax
+ mov esi,1
+ call gtk_box_set_homogeneous
+ mov rdi,[rip+root]
+ mov rsi,[rip+bar]
+ xor edx,edx
+ xor ecx,ecx
+ xor r8d,r8d
+ call gtk_box_pack_start
+ button firstlbl,first_cb,1
+ button backlbl,back_cb,1
+ button playlbl,play_cb,1
+ mov [rip+play_button],rbx
+ mov rdi,rbx
+ ptr rsi,playname
+ call gtk_widget_set_name
+ button stoplbl,stop_cb,1
+ button nextlbl,next_cb,1
+ button lastlbl,last_cb,1
+ xor edi,edi
+ mov esi,4
  call gtk_box_new
  mov [rip+bar],rax
  mov rdi,[rip+root]
@@ -273,12 +374,18 @@ main:
  xor r8d,r8d
  call gtk_box_pack_start
  button openlbl,open_cb
- button backlbl,back_cb
- button playlbl,play_cb
- button stoplbl,stop_cb
- button nextlbl,next_cb
- button fulllbl,full_cb
  button looplbl,loop_cb
+ button fulllbl,full_cb
+ # Right-align volume controls without filling the row with text/buttons.
+ xor edi,edi
+ xor esi,esi
+ call gtk_box_new
+ mov rsi,rax
+ mov rdi,[rip+bar]
+ mov edx,1
+ mov ecx,1
+ xor r8d,r8d
+ call gtk_box_pack_start
  button mutelbl,mute_cb
  xor edi,edi
  movsd xmm0,[rip+zero]
@@ -292,13 +399,32 @@ main:
  mov rdi,[rip+volume]
  xor esi,esi
  call gtk_scale_set_draw_value
+ mov rdi,[rip+volume]
+ mov esi,100
+ mov edx,-1
+ call gtk_widget_set_size_request
  mov rdi,[rip+bar]
  mov rsi,[rip+volume]
- mov edx,1
- mov ecx,1
+ xor edx,edx
+ xor ecx,ecx
  xor r8d,r8d
  call gtk_box_pack_start
  connect volume,changed,volume_cb
+ ptr rdi,powerlabel
+ call gtk_label_new
+ mov rbx,rax
+ mov rdi,rax
+ ptr rsi,powername
+ call gtk_widget_set_name
+ mov rdi,rbx
+ mov esi,1
+ call gtk_widget_set_halign
+ mov rdi,[rip+root]
+ mov rsi,rbx
+ xor edx,edx
+ xor ecx,ecx
+ xor r8d,r8d
+ call gtk_box_pack_start
  ptr rdi,ready
  call gtk_label_new
  mov [rip+status],rax
@@ -324,6 +450,12 @@ main:
  call g_object_unref
  mov rdi,[rip+win]
  call gtk_widget_show_all
+ ptr rdi,ready
+ call setstatus
+ cmp dword ptr [rip+test],0
+ jne .nostartup
+ call startup_sound
+.nostartup:
  mov edi,30
  ptr rsi,tick
  xor edx,edx
@@ -333,6 +465,7 @@ main:
  jz .run
  call load
 .run: call gtk_main
+ call sound_cleanup
  mov rdi,[rip+player]
  mov esi,1
  call gst_element_set_state
@@ -352,10 +485,28 @@ quit: pro
  call gtk_main_quit
  ret0
 # rdi = status text
-setstatus:
+setstatus: pro
+ push rbx
+ sub rsp,8
+ mov rbx,rdi
  mov rsi,rdi
  mov rdi,[rip+status]
- jmp gtk_label_set_text
+ call gtk_label_set_text
+ xor esi,esi
+ cmp byte ptr [rbx],0
+ setne sil
+ mov rdi,[rip+status]
+ call gtk_widget_set_visible
+ mov rdi,[rip+play_button]
+ ptr rsi,playlbl
+ cmp dword ptr [rip+playing_flag],0
+ je .seticon
+ ptr rsi,pauselbl
+.seticon: call gtk_button_set_label
+ add rsp,8
+ pop rbx
+ leave
+ ret
 # rdi = file path, converted to a proper file URI (including relative paths)
 load: pro
  push rbx
@@ -478,6 +629,14 @@ seek_to: pro
  mov edx,5
  call gst_element_seek_simple
  ret0
+first_cb: pro
+ xor edx,edx
+ call seek_to
+ ret0
+last_cb: pro
+ mov rdx,[rip+duration]
+ call seek_to
+ ret0
 back_cb: pro
  mov rdx,[rip+position]
  mov rax,5000000000
@@ -549,6 +708,7 @@ volume_cb: pro
 tick: pro
  push rbx
  sub rsp,8
+ call sound_poll
  mov rdi,[rip+bus]
  mov esi,3
  call gst_bus_pop_filtered
@@ -626,6 +786,12 @@ tick: pro
  mov rdi,[rip+seek]
  call gtk_range_set_value
  mov dword ptr [rip+updating],0
+ mov rdi,[rip+elapsed]
+ mov rsi,[rip+position]
+ call setclock
+ mov rdi,[rip+total]
+ mov rsi,[rip+duration]
+ call setclock
 .done: mov eax,1
  add rsp,8
  pop rbx
@@ -747,7 +913,7 @@ draw: pro
  mov rsi,rsp
  call gst_buffer_unmap
 jmp .drawout
-.idle:
+ .idle:
  mov rdi,r13
  movsd xmm0,[rip+gold_r]
  movsd xmm1,[rip+gold_g]
@@ -759,29 +925,277 @@ jmp .drawout
  mov ecx,1
  call cairo_select_font_face
  mov rdi,r13
- movsd xmm0,[rip+font_big]
+ movsd xmm0,[rip+idle_fontsize]
  call cairo_set_font_size
  mov rdi,r13
- movsd xmm0,[rip+idle_x]
- movsd xmm1,[rip+idle_y]
+ ptr rsi,idle_title
+ mov rdx,rsp
+ call cairo_text_extents
+ mov rdi,r12
+ call gtk_widget_get_allocated_width
+ cvtsi2sd xmm0,eax
+ subsd xmm0,[rsp+16]
+ mulsd xmm0,[rip+half]
+ subsd xmm0,[rsp]
+ movsd [rsp+56],xmm0
+ mov rdi,r12
+ call gtk_widget_get_allocated_height
+ cvtsi2sd xmm1,eax
+ subsd xmm1,[rsp+24]
+ mulsd xmm1,[rip+half]
+ subsd xmm1,[rsp+8]
+ movsd xmm0,[rsp+56]
+ mov rdi,r13
  call cairo_move_to
  mov rdi,r13
  ptr rsi,idle_title
  call cairo_show_text
  mov rdi,r13
- movsd xmm0,[rip+font_small]
- call cairo_set_font_size
+ movsd xmm0,[rip+accent_r]
+ movsd xmm1,[rip+accent_g]
+ movsd xmm2,[rip+accent_b]
+ call cairo_set_source_rgb
+ mov rdi,r12
+ call gtk_widget_get_allocated_width
+ cvtsi2sd xmm0,eax
+ mulsd xmm0,[rip+half]
+ subsd xmm0,[rip+line_half]
+ movsd [rsp+56],xmm0
+ mov rdi,r12
+ call gtk_widget_get_allocated_height
+ cvtsi2sd xmm1,eax
+ mulsd xmm1,[rip+half]
+ movsd [rsp+64],xmm1
+ subsd xmm1,[rip+line_offset]
+ movsd xmm0,[rsp+56]
+ movsd xmm2,[rip+line_width]
+ movsd xmm3,[rip+line_height]
  mov rdi,r13
- movsd xmm0,[rip+idle_x]
- movsd xmm1,[rip+idle_y2]
- call cairo_move_to
+ call cairo_rectangle
+ movsd xmm1,[rsp+64]
+ addsd xmm1,[rip+line_offset]
+ movsd xmm0,[rsp+56]
+ movsd xmm2,[rip+line_width]
+ movsd xmm3,[rip+line_height]
  mov rdi,r13
- ptr rsi,idle_sub
- call cairo_show_text
+ call cairo_rectangle
+ mov rdi,r13
+ call cairo_fill
 .drawout: add rsp,160
  pop r14
  pop r13
  pop r12
  pop rbx
  ret0
+# Format elapsed/duration in whole minutes and seconds.
+setclock: pro
+ push rbx
+ sub rsp,8
+ mov rbx,rdi
+ mov rax,rsi
+ test rax,rax
+ jns .timeok
+ xor eax,eax
+.timeok: xor edx,edx
+ mov ecx,1000000000
+ div rcx
+ xor edx,edx
+ mov ecx,60
+ div rcx
+ mov r8,rdx
+ mov rcx,rax
+ ptr rdi,clockbuf
+ mov esi,32
+ ptr rdx,timeformat
+ xor eax,eax
+ call snprintf
+ mov rdi,rbx
+ ptr rsi,clockbuf
+ call gtk_label_set_text
+ add rsp,8
+ pop rbx
+ leave
+ ret
+
+# Generate 540 ms of mechanical cartridge movement. No recorded asset.
+# xorshift noise with a low-pass scrape and short decaying impact bursts.
+startup_sound: pro
+ push rbx
+ push r12
+ push r13
+ push r14
+ ptr rdi,soundpipe
+ cmp dword ptr [rip+sound_test],0
+ je .makepipe
+ ptr rdi,soundtestpipe
+.makepipe: xor esi,esi
+ call gst_parse_launch
+ test rax,rax
+ jz .soundfail
+ mov [rip+sound_pipeline],rax
+ mov rdi,rax
+ call gst_element_get_bus
+ mov [rip+sound_bus],rax
+ mov rdi,[rip+sound_pipeline]
+ ptr rsi,cartname
+ call gst_bin_get_by_name
+ test rax,rax
+ jz .soundfail
+ mov r12,rax
+ ptr r14,soundpcm
+ xor ecx,ecx
+ mov r8d,0x713da25b
+ xor r9d,r9d
+.synth:
+ mov eax,r8d
+ shl eax,13
+ xor r8d,eax
+ mov eax,r8d
+ shr eax,17
+ xor r8d,eax
+ mov eax,r8d
+ shl eax,5
+ xor r8d,eax
+ mov eax,r8d
+ sar eax,16
+ mov edx,eax
+ sub eax,r9d
+ sar eax,3
+ add r9d,eax
+ xor eax,eax
+ cmp ecx,2400
+ jae .knock
+ # Sliding plastic: triangular envelope on filtered noise.
+ mov eax,ecx
+ cmp eax,1200
+ jbe .slideamp
+ mov eax,2400
+ sub eax,ecx
+.slideamp: imul eax,r9d
+ sar eax,12
+ jmp .sample
+.knock: cmp ecx,3040
+ jae .lock
+ mov eax,3040
+ sub eax,ecx
+ imul eax,edx
+ sar eax,11
+ jmp .sample
+.lock: cmp ecx,3800
+ jb .silence
+ cmp ecx,5200
+ jae .click
+ mov eax,5200
+ sub eax,ecx
+ imul eax,r9d
+ sar eax,10
+ # Additional low square-wave impact, rapidly decaying.
+ mov esi,5200
+ sub esi,ecx
+ test ecx,64
+ jz .lowpos
+ neg esi
+.lowpos: shl esi,1
+ add eax,esi
+ jmp .sample
+.click: cmp ecx,6600
+ jb .silence
+ cmp ecx,6850
+ jae .silence
+ mov eax,6850
+ sub eax,ecx
+ imul eax,edx
+ sar eax,9
+ jmp .sample
+.silence: xor eax,eax
+.sample: mov [r14+rcx*2],ax
+ inc ecx
+ cmp ecx,8640
+ jb .synth
+ xor edi,edi
+ mov esi,17280
+ xor edx,edx
+ call gst_buffer_new_allocate
+ test rax,rax
+ jz .srcfail
+ mov r13,rax
+ mov rdi,rax
+ xor esi,esi
+ mov rdx,r14
+ mov ecx,17280
+ call gst_buffer_fill
+ mov rdi,[rip+sound_pipeline]
+ mov esi,4
+ call gst_element_set_state
+ mov rdi,r12
+ mov rsi,r13
+ call gst_app_src_push_buffer
+ test eax,eax
+ jne .srcfail
+ mov rdi,r12
+ call gst_app_src_end_of_stream
+ test eax,eax
+ jne .srcfail
+ mov rdi,r12
+ call gst_object_unref
+ jmp .soundout
+.srcfail: mov rdi,r12
+ call gst_object_unref
+.soundfail: call sound_cleanup
+ ptr rdi,soundbad
+ call puts
+ cmp dword ptr [rip+sound_test],0
+ je .soundout
+ mov dword ptr [rip+exitcode],1
+.soundout: pop r14
+ pop r13
+ pop r12
+ pop rbx
+ leave
+ ret
+sound_poll: pro
+ push rbx
+ sub rsp,8
+ mov rdi,[rip+sound_bus]
+ test rdi,rdi
+ jz .nopipe
+ mov esi,3
+ call gst_bus_pop_filtered
+ test rax,rax
+ jz .pollout
+ mov rbx,rax
+ cmp dword ptr [rbx+64],1
+ jne .pollerr
+ ptr rdi,soundok
+ jmp .pollmsg
+.pollerr: ptr rdi,soundbad
+ cmp dword ptr [rip+sound_test],0
+ je .pollmsg
+ mov dword ptr [rip+exitcode],1
+.pollmsg: call puts
+ mov rdi,rbx
+ call gst_mini_object_unref
+ call sound_cleanup
+.nopipe: cmp dword ptr [rip+sound_test],0
+ je .pollout
+ call gtk_main_quit
+.pollout: add rsp,8
+ pop rbx
+ leave
+ ret
+sound_cleanup: pro
+ mov rdi,[rip+sound_pipeline]
+ test rdi,rdi
+ jz .cleanbus
+ mov esi,1
+ call gst_element_set_state
+ mov rdi,[rip+sound_pipeline]
+ call gst_object_unref
+ mov qword ptr [rip+sound_pipeline],0
+.cleanbus: mov rdi,[rip+sound_bus]
+ test rdi,rdi
+ jz .cleanout
+ call gst_object_unref
+ mov qword ptr [rip+sound_bus],0
+.cleanout: ret0
 .section .note.GNU-stack,"",@progbits
